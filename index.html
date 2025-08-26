@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Explode & Reassemble Cube Demo</title>
+<style>
+  body {
+    margin: 0; background: #222;
+    display: flex; justify-content: center; align-items: center; height: 100vh;
+    user-select: none;
+  }
+  #player {
+    width: 40px; height: 40px;
+    background: deepskyblue;
+    position: relative;
+    border-radius: 6px;
+    cursor: pointer;
+    z-index: 10;
+  }
+  #explosion-container {
+    position: fixed;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 100;
+  }
+  .particle {
+    position: absolute;
+    width: 8px; height: 8px;
+    background: deepskyblue;
+    border-radius: 2px;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+</style>
+</head>
+<body>
+
+<div id="player" title="Click to explode, press Space to respawn"></div>
+<div id="explosion-container"></div>
+
+<script>
+  const player = document.getElementById('player');
+  const container = document.getElementById('explosion-container');
+  let particles = [];
+  let animationId = null;
+  let exploded = false;
+
+  // Get player center coords
+  function getPlayerCenter() {
+    const rect = player.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2
+    };
+  }
+
+  // Create particles from player position, flying outward
+  function explode() {
+    if (exploded) return; // prevent double explode
+    exploded = true;
+    particles = [];
+    const { x, y } = getPlayerCenter();
+    const particleCount = 30;
+
+    for (let i = 0; i < particleCount; i++) {
+      const particle = document.createElement('div');
+      particle.classList.add('particle');
+      container.appendChild(particle);
+
+      // Start at cube center
+      particle.style.left = x + 'px';
+      particle.style.top = y + 'px';
+
+      const angle = (2 * Math.PI * i) / particleCount;
+      const speed = Math.random() * 5 + 3;
+
+      particles.push({
+        element: particle,
+        x: 0, // relative to start (center)
+        y: 0,
+        velocityX: Math.cos(angle) * speed,
+        velocityY: Math.sin(angle) * speed,
+        targetX: null,
+        targetY: null,
+        life: 80,
+        phase: 'explode', // 'explode' or 'reassemble'
+      });
+    }
+    player.style.visibility = 'hidden';
+    if (!animationId) animate();
+  }
+
+  // Start reassemble phase, particles fly back to cube center
+  function reassemble() {
+    if (!exploded) return;
+    const { x, y } = getPlayerCenter();
+
+    particles.forEach(p => {
+      p.phase = 'reassemble';
+      p.targetX = 0;
+      p.targetY = 0;
+
+      // Calculate velocity to move from current position back to center over ~60 frames
+      const frames = 60;
+      p.velocityX = (p.targetX - p.x) / frames;
+      p.velocityY = (p.targetY - p.y) / frames;
+      p.life = frames;
+    });
+  }
+
+  // Animate particles
+  function animate() {
+    animationId = requestAnimationFrame(animate);
+
+    let allReassembled = true;
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+
+      // Update position
+      p.x += p.velocityX;
+      p.y += p.velocityY;
+
+      // Apply transform relative to start position (player center)
+      p.element.style.transform = `translate(${p.x}px, ${p.y}px)`;
+
+      if (p.phase === 'explode') {
+        p.life--;
+        if (p.life <= 0) {
+          // Stop movement (particles just hang)
+          p.velocityX = 0;
+          p.velocityY = 0;
+        }
+        allReassembled = false;
+      } else if (p.phase === 'reassemble') {
+        p.life--;
+        // Check if close to target
+        const dist = Math.hypot(p.x - p.targetX, p.y - p.targetY);
+        if (dist > 1 || p.life > 0) {
+          allReassembled = false;
+        }
+      }
+    }
+
+    if (allReassembled) {
+      // All particles back to center — stop animation
+      cancelAnimationFrame(animationId);
+      animationId = null;
+
+      // Clean up particles
+      particles.forEach(p => p.element.remove());
+      particles = [];
+
+      // Show player again
+      player.style.visibility = 'visible';
+      exploded = false;
+    }
+  }
+
+  player.addEventListener('click', () => {
+    explode();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && exploded) {
+      reassemble();
+    }
+  });
+</script>
+
+</body>
+</html>
